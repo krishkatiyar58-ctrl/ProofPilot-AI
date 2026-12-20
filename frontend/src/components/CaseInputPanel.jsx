@@ -2,20 +2,22 @@ import { useRef, useState } from "react";
 import {
   Play,
   Upload,
-  Sparkles,
   FileJson,
   Loader2,
   RotateCcw,
+  FolderOpen,
+  CheckCircle2,
+  AlertCircle,
 } from "lucide-react";
 
-function decisionTagClass(expected) {
+function expectedChipClass(expected) {
   if (expected === "eligible") {
-    return "bg-emerald-50 text-emerald-700 border-emerald-200";
+    return "border-emerald-300 bg-emerald-100 text-emerald-900";
   }
   if (expected === "ineligible") {
-    return "bg-rose-50 text-rose-700 border-rose-200";
+    return "border-rose-300 bg-rose-100 text-rose-900";
   }
-  return "bg-amber-50 text-amber-700 border-amber-200";
+  return "border-amber-300 bg-amber-100 text-amber-950";
 }
 
 export default function CaseInputPanel({
@@ -37,6 +39,7 @@ export default function CaseInputPanel({
   const fileInputRef = useRef(null);
   const [uploadNotice, setUploadNotice] = useState("");
   const [uploadError, setUploadError] = useState("");
+  const [isDragging, setIsDragging] = useState(false);
 
   let parsedCount = null;
   let jsonValid = true;
@@ -55,8 +58,7 @@ export default function CaseInputPanel({
     parsedCount = 0;
   }
 
-  const handleFileUpload = (event) => {
-    const file = event.target.files?.[0];
+  const processJsonFile = (file) => {
     if (!file) return;
     setUploadError("");
     setUploadNotice("");
@@ -73,11 +75,11 @@ export default function CaseInputPanel({
           if (typeof parsed.question === "string") setQuestion(parsed.question);
           setDocumentsText(JSON.stringify(parsed.documents, null, 2));
           setUploadNotice(
-            `Loaded case "${parsed.case_id || file.name}" with ${parsed.documents.length} document(s).`
+            `Loaded "${parsed.case_id || file.name}" (${parsed.documents.length} docs).`
           );
         } else {
           setUploadError(
-            "JSON must be either a case object { case_id, question, documents } or a documents array."
+            "JSON must be a case object { case_id, question, documents } or a documents array."
           );
         }
       } catch {
@@ -85,7 +87,31 @@ export default function CaseInputPanel({
       }
     };
     reader.readAsText(file);
+  };
+
+  const handleFileUpload = (event) => {
+    const file = event.target.files?.[0];
+    processJsonFile(file);
     event.target.value = "";
+  };
+
+  const handleDrop = (event) => {
+    event.preventDefault();
+    setIsDragging(false);
+    const file = event.dataTransfer.files?.[0];
+    if (file) processJsonFile(file);
+  };
+
+  const handleSampleChange = (value) => {
+    setUploadNotice("");
+    setUploadError("");
+    onSelectSample(value);
+  };
+
+  const handleClear = () => {
+    setUploadNotice("");
+    setUploadError("");
+    onReset();
   };
 
   const selectedSample = samples.find(
@@ -93,64 +119,60 @@ export default function CaseInputPanel({
   );
 
   return (
-    <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-soft sm:p-6">
-      <div className="mb-5 flex flex-wrap items-start justify-between gap-3">
+    <section className="overflow-hidden rounded-2xl border border-ivory-300 bg-white shadow-soft">
+      {/* Header */}
+      <div className="flex items-center justify-between gap-3 border-b border-ivory-300 bg-ivory-200 px-5 py-4">
         <div>
-          <h2 className="text-base font-semibold text-slate-900">Case Input</h2>
-          <p className="mt-0.5 text-xs text-slate-500">
-            Load a fictional sample case, upload a JSON file, or paste your own documents.
+          <h2 className="font-display text-base font-bold text-navy-900">
+            Case Input
+          </h2>
+          <p className="text-xs font-medium text-ink-secondary">
+            Load a sample case or upload your JSON
           </p>
         </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          <input
-            ref={fileInputRef}
-            type="file"
-            accept=".json,application/json"
-            onChange={handleFileUpload}
-            className="hidden"
-          />
-          <button
-            type="button"
-            onClick={() => fileInputRef.current?.click()}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-medium text-slate-700 transition hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-700"
-          >
-            <Upload className="h-3.5 w-3.5" />
-            Upload JSON
-          </button>
-          <button
-            type="button"
-            onClick={onReset}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-600 transition hover:bg-slate-50 hover:text-slate-900"
-          >
-            <RotateCcw className="h-3.5 w-3.5" />
-            Clear
-          </button>
-        </div>
+        <button
+          type="button"
+          onClick={handleClear}
+          className="inline-flex items-center gap-1.5 rounded-lg border border-ivory-400 bg-white px-3 py-1.5 text-xs font-semibold text-navy-900 transition hover:bg-ivory-100"
+        >
+          <RotateCcw className="h-3.5 w-3.5" />
+          Clear
+        </button>
       </div>
 
-      {/* Fictional Sample Cases Selector */}
-      <div className="mb-4 rounded-xl border border-indigo-100 bg-indigo-50/50 p-3.5">
-        <label
-          htmlFor="sample-select"
-          className="mb-2 flex items-center gap-1.5 text-xs font-semibold text-indigo-900"
-        >
-          <Sparkles className="h-3.5 w-3.5 text-indigo-600" />
-          Built-in Fictional Sample Cases (from Backend)
-        </label>
-        <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+      <div className="space-y-4 p-5">
+        {/* Sample Cases */}
+        <div>
+          <label
+            htmlFor="sample-select"
+            className="mb-1.5 flex flex-wrap items-center justify-between gap-2 text-xs font-semibold text-navy-900"
+          >
+            <span className="inline-flex items-center gap-1.5">
+              <FolderOpen className="h-4 w-4 text-cobalt-700" />
+              Fictional Sample Case
+            </span>
+            {selectedSample && (
+              <span
+                className={`rounded-full border px-2.5 py-0.5 text-xs font-semibold ${expectedChipClass(
+                  selectedSample.expected_decision
+                )}`}
+              >
+                Target: {selectedSample.expected_decision}
+              </span>
+            )}
+          </label>
           <select
             id="sample-select"
             value={selectedSampleId}
-            onChange={(e) => onSelectSample(e.target.value)}
+            onChange={(e) => handleSampleChange(e.target.value)}
             disabled={samplesLoading || samples.length === 0}
-            className="w-full rounded-lg border border-indigo-200 bg-white px-3 py-2 text-xs font-medium text-slate-800 shadow-sm outline-none transition focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 disabled:cursor-not-allowed disabled:bg-slate-100"
+            className="w-full rounded-xl border border-ivory-400 bg-white px-3.5 py-2.5 text-sm font-medium text-navy-900 outline-none transition focus:border-cobalt-600 focus:ring-2 focus:ring-cobalt-100 disabled:cursor-not-allowed disabled:bg-ivory-200 disabled:text-ink-muted"
           >
             <option value="">
               {samplesLoading
-                ? "Loading sample cases..."
+                ? "Loading benchmark cases..."
                 : samples.length === 0
-                  ? "Connect backend to load sample cases"
+                  ? "Connect backend API to load samples"
                   : "Select a fictional 30-document case..."}
             </option>
             {samples.map((sample) => (
@@ -159,35 +181,76 @@ export default function CaseInputPanel({
               </option>
             ))}
           </select>
-          {selectedSample && (
-            <span
-              className={`inline-flex shrink-0 items-center justify-center rounded-full border px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wide ${decisionTagClass(
-                selectedSample.expected_decision
-              )}`}
-            >
-              Expected: {selectedSample.expected_decision}
-            </span>
-          )}
         </div>
-      </div>
 
-      {uploadNotice && (
-        <div className="mb-3 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs text-emerald-800">
-          {uploadNotice}
+        {/* Drag-and-Drop JSON Upload */}
+        <div
+          onDragOver={(e) => {
+            e.preventDefault();
+            setIsDragging(true);
+          }}
+          onDragLeave={() => setIsDragging(false)}
+          onDrop={handleDrop}
+          onClick={() => fileInputRef.current?.click()}
+          role="button"
+          tabIndex={0}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" || e.key === " ") {
+              e.preventDefault();
+              fileInputRef.current?.click();
+            }
+          }}
+          className={`flex cursor-pointer items-center justify-between gap-3 rounded-xl border-2 border-dashed px-4 py-3 transition ${
+            isDragging
+              ? "border-cobalt-600 bg-cobalt-50"
+              : "border-ivory-400 bg-ivory-50 hover:border-cobalt-600 hover:bg-cobalt-50"
+          }`}
+        >
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept=".json,application/json"
+            onChange={handleFileUpload}
+            className="hidden"
+          />
+          <div className="flex items-center gap-3">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-ivory-300 bg-white text-cobalt-700">
+              <Upload className="h-4 w-4" />
+            </div>
+            <div>
+              <p className="text-sm font-semibold text-navy-900">
+                Upload or drop JSON case
+              </p>
+              <p className="text-xs text-ink-secondary">
+                Case object or documents array
+              </p>
+            </div>
+          </div>
+          <span className="shrink-0 rounded-md border border-ivory-400 bg-white px-2 py-1 text-xs font-semibold text-navy-900">
+            .JSON
+          </span>
         </div>
-      )}
-      {uploadError && (
-        <div className="mb-3 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-800">
-          {uploadError}
-        </div>
-      )}
 
-      {/* Case ID & Question */}
-      <div className="space-y-4">
+        {uploadNotice && (
+          <div className="flex items-center gap-2 rounded-lg border border-emerald-300 bg-emerald-50 px-3.5 py-2.5 text-sm font-medium text-emerald-950">
+            <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-700" />
+            <span>{uploadNotice}</span>
+          </div>
+        )}
+        {uploadError && (
+          <div className="flex items-center gap-2 rounded-lg border border-rose-300 bg-rose-50 px-3.5 py-2.5 text-sm font-medium text-rose-950">
+            <AlertCircle className="h-4 w-4 shrink-0 text-rose-700" />
+            <span>{uploadError}</span>
+          </div>
+        )}
+
+        <div className="h-px bg-ivory-300" />
+
+        {/* Case ID */}
         <div>
           <label
             htmlFor="case-id-input"
-            className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-slate-600"
+            className="mb-1.5 block text-xs font-semibold text-navy-900"
           >
             Case ID
           </label>
@@ -196,45 +259,46 @@ export default function CaseInputPanel({
             type="text"
             value={caseId}
             onChange={(e) => setCaseId(e.target.value)}
-            placeholder="e.g., CASE-ELIGIBLE-01"
-            className="w-full rounded-xl border border-slate-200 bg-slate-50/50 px-3.5 py-2.5 text-sm font-mono text-slate-900 outline-none transition focus:border-indigo-500 focus:bg-white focus:ring-2 focus:ring-indigo-100"
+            placeholder="CASE-ELIGIBLE-01"
+            className="w-full rounded-xl border border-ivory-400 bg-white px-3.5 py-2.5 font-mono text-sm font-medium text-navy-900 placeholder-ink-muted outline-none transition focus:border-cobalt-600 focus:ring-2 focus:ring-cobalt-100"
           />
         </div>
 
+        {/* Question */}
         <div>
           <label
             htmlFor="question-input"
-            className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-slate-600"
+            className="mb-1.5 block text-xs font-semibold text-navy-900"
           >
-            Placement Eligibility Question
+            Eligibility Question
           </label>
           <textarea
             id="question-input"
             rows={2}
             value={question}
             onChange={(e) => setQuestion(e.target.value)}
-            placeholder="e.g., Is Priya Sharma eligible for the Acme Corp placement drive?"
-            className="w-full resize-y rounded-xl border border-slate-200 bg-slate-50/50 px-3.5 py-2.5 text-sm text-slate-900 outline-none transition focus:border-indigo-500 focus:bg-white focus:ring-2 focus:ring-indigo-100"
+            placeholder="Is Priya Sharma eligible for the Acme Corp placement drive?"
+            className="w-full resize-y rounded-xl border border-ivory-400 bg-white px-3.5 py-2.5 text-[15px] leading-snug text-navy-900 placeholder-ink-muted outline-none transition focus:border-cobalt-600 focus:ring-2 focus:ring-cobalt-100"
           />
         </div>
 
-        {/* JSON Documents Editor */}
+        {/* Documents JSON Editor */}
         <div>
           <div className="mb-1.5 flex items-center justify-between gap-2">
             <label
               htmlFor="documents-json-input"
-              className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-slate-600"
+              className="flex items-center gap-1.5 text-xs font-semibold text-navy-900"
             >
-              <FileJson className="h-3.5 w-3.5 text-indigo-600" />
-              Documents JSON Array
+              <FileJson className="h-4 w-4 text-cobalt-700" />
+              Documents JSON Payload
             </label>
             <span
-              className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${
+              className={`rounded-full border px-2.5 py-0.5 font-mono text-xs font-semibold tabular-nums ${
                 !jsonValid
-                  ? "bg-rose-100 text-rose-700"
+                  ? "border-rose-300 bg-rose-100 text-rose-900"
                   : parsedCount > 0
-                    ? "bg-emerald-100 text-emerald-700"
-                    : "bg-slate-100 text-slate-500"
+                    ? "border-cobalt-200 bg-cobalt-50 text-cobalt-800"
+                    : "border-ivory-300 bg-ivory-200 text-ink-secondary"
               }`}
             >
               {!jsonValid ? "Invalid JSON" : `${parsedCount} doc${parsedCount === 1 ? "" : "s"}`}
@@ -242,44 +306,49 @@ export default function CaseInputPanel({
           </div>
           <textarea
             id="documents-json-input"
-            rows={12}
+            rows={11}
             value={documentsText}
             onChange={(e) => setDocumentsText(e.target.value)}
             spellCheck={false}
-            placeholder={`[\n  {\n    "id": "DOC-01",\n    "text": "Training & Placement Office — FINAL Placement Policy..."\n  }\n]`}
-            className="nice-scroll w-full resize-y rounded-xl border border-slate-200 bg-slate-950 p-3.5 font-mono text-xs leading-relaxed text-slate-100 outline-none transition focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200"
+            placeholder={`[\n  {\n    "id": "DOC-01",\n    "text": "Training & Placement Office — FINAL Policy..."\n  }\n]`}
+            className="nice-scroll-light w-full resize-y rounded-xl border border-ivory-400 bg-ivory-50 p-3.5 font-mono text-[13.5px] leading-relaxed text-navy-900 placeholder-ink-muted outline-none transition focus:border-cobalt-600 focus:bg-white focus:ring-2 focus:ring-cobalt-100"
           />
-          <p className="mt-1.5 text-[11px] text-slate-500">
-            Accepts any non-empty array of <code className="font-mono text-slate-700">{`{"id", "text"}`}</code> objects with unique IDs.
+          <p className="mt-1.5 text-xs text-ink-secondary">
+            Non-empty JSON array of{" "}
+            <code className="rounded border border-ivory-300 bg-ivory-200 px-1.5 py-0.5 font-mono text-xs font-medium text-navy-900">
+              {`{ id, text }`}
+            </code>{" "}
+            with unique IDs.
           </p>
         </div>
-      </div>
 
-      {inputError && (
-        <div className="mt-4 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-medium text-rose-800">
-          {inputError}
-        </div>
-      )}
-
-      {/* Verify Button */}
-      <button
-        type="button"
-        onClick={onVerify}
-        disabled={isSubmitting || !jsonValid}
-        className="mt-5 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-indigo-600 px-5 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2 disabled:cursor-not-allowed disabled:bg-slate-300"
-      >
-        {isSubmitting ? (
-          <>
-            <Loader2 className="h-4 w-4 animate-spin" />
-            Verifying Eligibility...
-          </>
-        ) : (
-          <>
-            <Play className="h-4 w-4 fill-current" />
-            Verify Eligibility
-          </>
+        {inputError && (
+          <div className="flex items-start gap-2 rounded-xl border border-rose-300 bg-rose-50 px-3.5 py-2.5 text-sm font-medium text-rose-950">
+            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-700" />
+            <span>{inputError}</span>
+          </div>
         )}
-      </button>
+
+        {/* Primary Verify CTA */}
+        <button
+          type="button"
+          onClick={onVerify}
+          disabled={isSubmitting || !jsonValid}
+          className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-cobalt-700 px-5 py-3.5 text-[15px] font-semibold text-white shadow-soft transition hover:bg-cobalt-800 focus:outline-none focus:ring-2 focus:ring-cobalt-600 focus:ring-offset-2 disabled:cursor-not-allowed disabled:border disabled:border-ivory-400 disabled:bg-ivory-200 disabled:text-ink-secondary"
+        >
+          {isSubmitting ? (
+            <>
+              <Loader2 className="h-4 w-4 animate-spin" />
+              Running Verification...
+            </>
+          ) : (
+            <>
+              <Play className="h-4 w-4 fill-current" />
+              Verify Eligibility
+            </>
+          )}
+        </button>
+      </div>
     </section>
   );
 }

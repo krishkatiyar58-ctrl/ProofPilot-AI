@@ -6,43 +6,65 @@ import {
   Copy,
   Check,
   FileText,
-  Scale,
+  ArrowUpRight,
+  Sparkles,
+  Database,
+  ShieldCheck,
 } from "lucide-react";
+import { getDocumentRoleMeta } from "../utils/docBadges.js";
 
-const DECISION_STYLES = {
+const VERDICT_META = {
   eligible: {
-    label: "Eligible",
-    cardBorder: "border-emerald-200",
-    bannerBg: "bg-gradient-to-r from-emerald-600 to-teal-600",
-    badgeBg: "bg-emerald-100 text-emerald-800 border-emerald-200",
-    chipBg: "bg-emerald-50 text-emerald-800 border-emerald-200 hover:bg-emerald-100",
+    label: "ELIGIBLE",
+    headline: "Candidate Meets All Requirements",
+    topBar: "bg-emerald-700",
+    borderColor: "border-emerald-400",
+    badgeBg: "bg-emerald-100 border-emerald-300 text-emerald-950",
+    iconWrap: "bg-emerald-700 text-white",
+    explanationBg: "bg-emerald-50 border-emerald-300 text-emerald-950",
+    segmentFill: "bg-emerald-700",
     Icon: CheckCircle2,
   },
   ineligible: {
-    label: "Ineligible",
-    cardBorder: "border-rose-200",
-    bannerBg: "bg-gradient-to-r from-rose-600 to-red-600",
-    badgeBg: "bg-rose-100 text-rose-800 border-rose-200",
-    chipBg: "bg-rose-50 text-rose-800 border-rose-200 hover:bg-rose-100",
+    label: "INELIGIBLE",
+    headline: "Proven Disqualifier Identified",
+    topBar: "bg-rose-700",
+    borderColor: "border-rose-400",
+    badgeBg: "bg-rose-100 border-rose-300 text-rose-950",
+    iconWrap: "bg-rose-700 text-white",
+    explanationBg: "bg-rose-50 border-rose-300 text-rose-950",
+    segmentFill: "bg-rose-700",
     Icon: XCircle,
   },
   insufficient_info: {
-    label: "Insufficient Info",
-    cardBorder: "border-amber-200",
-    bannerBg: "bg-gradient-to-r from-amber-500 to-orange-500",
-    badgeBg: "bg-amber-100 text-amber-900 border-amber-200",
-    chipBg: "bg-amber-50 text-amber-900 border-amber-200 hover:bg-amber-100",
+    label: "INSUFFICIENT INFO",
+    headline: "Cannot Establish Complete Proof",
+    topBar: "bg-amber-600",
+    borderColor: "border-amber-400",
+    badgeBg: "bg-amber-100 border-amber-300 text-amber-950",
+    iconWrap: "bg-amber-600 text-white",
+    explanationBg: "bg-amber-50 border-amber-300 text-amber-950",
+    segmentFill: "bg-amber-600",
     Icon: HelpCircle,
   },
 };
 
-export default function DecisionCard({ result, onSelectEvidenceDoc }) {
+export default function DecisionCard({
+  result,
+  rawDocumentsById = {},
+  onSelectEvidenceDoc,
+}) {
   const [copied, setCopied] = useState(false);
 
-  const style = DECISION_STYLES[result.decision] || DECISION_STYLES.insufficient_info;
-  const Icon = style.Icon;
+  const meta = VERDICT_META[result.decision] || VERDICT_META.insufficient_info;
+  const Icon = meta.Icon;
+  const isGemini = result.extraction_mode === "gemini";
 
-  // Strict Judge API payload: EXACTLY { case_id, decision, evidence }
+  const docsById = {};
+  for (const doc of result.documents || []) {
+    docsById[doc.id] = doc;
+  }
+
   const judgePayload = {
     case_id: result.case_id,
     decision: result.decision,
@@ -53,8 +75,6 @@ export default function DecisionCard({ result, onSelectEvidenceDoc }) {
   const handleCopy = async () => {
     try {
       await navigator.clipboard.writeText(judgeJson);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
     } catch {
       const textarea = document.createElement("textarea");
       textarea.value = judgeJson;
@@ -62,126 +82,189 @@ export default function DecisionCard({ result, onSelectEvidenceDoc }) {
       textarea.select();
       document.execCommand("copy");
       document.body.removeChild(textarea);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
     }
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2000);
   };
 
   return (
     <section
-      className={`overflow-hidden rounded-2xl border ${style.cardBorder} bg-white shadow-soft`}
+      className={`animate-fade-up overflow-hidden rounded-2xl border-2 ${meta.borderColor} bg-white shadow-elevated`}
     >
-      {/* Prominent Decision Banner */}
-      <div className={`${style.bannerBg} px-5 py-5 text-white sm:px-6`}>
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <div className="flex items-center gap-3.5">
-            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-white/20 backdrop-blur-sm">
-              <Icon className="h-7 w-7 text-white" />
+      {/* Semantic Top Accent Stripe */}
+      <div className={`h-2 w-full ${meta.topBar}`} />
+
+      {/* Editorial Verdict Header */}
+      <div className="border-b border-ivory-300 bg-white px-6 py-6">
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div className="flex items-start gap-4">
+            <div
+              className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-xl ${meta.iconWrap}`}
+            >
+              <Icon className="h-7 w-7" />
             </div>
             <div>
-              <p className="text-[11px] font-semibold uppercase tracking-widest text-white/85">
-                Final Eligibility Decision
-              </p>
-              <h2 className="text-2xl font-bold tracking-tight">{style.label}</h2>
+              <div className="flex flex-wrap items-center gap-2">
+                <span
+                  className={`inline-flex items-center rounded-full border px-3 py-0.5 text-xs font-bold tracking-wide ${meta.badgeBg}`}
+                >
+                  {meta.label}
+                </span>
+                <span className="rounded-md border border-ivory-300 bg-ivory-200 px-2.5 py-0.5 font-mono text-xs font-semibold text-navy-900">
+                  {result.case_id}
+                </span>
+              </div>
+              <h2 className="mt-2 font-display text-2xl font-bold tracking-tight text-navy-900">
+                {meta.headline}
+              </h2>
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2 text-xs font-medium">
-            <span className="rounded-full bg-white/20 px-3 py-1 backdrop-blur-sm font-mono">
-              {result.case_id}
-            </span>
-            <span className="rounded-full bg-white/20 px-3 py-1 backdrop-blur-sm">
-              Evidence: {result.evidence.length} / 5
-            </span>
+          <div className="flex flex-col items-start gap-2.5 sm:items-end">
+            {isGemini ? (
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-cobalt-200 bg-cobalt-50 px-3 py-1 text-xs font-bold text-cobalt-800">
+                <Sparkles className="h-3.5 w-3.5 text-cobalt-700" />
+                GEMINI Extraction
+              </span>
+            ) : (
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-ivory-400 bg-ivory-200 px-3 py-1 text-xs font-bold text-navy-900">
+                <Database className="h-3.5 w-3.5 text-ink-secondary" />
+                MOCK Extraction
+              </span>
+            )}
+
+            <div className="flex items-center gap-2">
+              <div className="flex gap-1" aria-hidden="true">
+                {[0, 1, 2, 3, 4].map((slot) => (
+                  <span
+                    key={slot}
+                    className={`h-2 w-5 rounded-full ${
+                      slot < result.evidence.length
+                        ? meta.segmentFill
+                        : "bg-ivory-300"
+                    }`}
+                  />
+                ))}
+              </div>
+              <span className="font-mono text-xs font-bold tabular-nums text-navy-900">
+                {result.evidence.length}/5 IDs
+              </span>
+            </div>
           </div>
+        </div>
+
+        <div
+          className={`mt-5 rounded-xl border px-4 py-3.5 text-[15px] font-medium leading-relaxed ${meta.explanationBg}`}
+        >
+          {result.explanation}
         </div>
       </div>
 
-      {/* Explanation + Evidence Chips + Copyable Judge JSON */}
-      <div className="grid gap-5 p-5 sm:p-6 lg:grid-cols-5">
-        <div className="space-y-4 lg:col-span-3">
-          <div>
-            <h3 className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-slate-500">
-              <Scale className="h-3.5 w-3.5 text-indigo-600" />
-              Plain-English Explanation
+      {/* Evidence Cards + Strict Judge JSON */}
+      <div className="grid gap-6 p-6 xl:grid-cols-12">
+        <div className="xl:col-span-7">
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <h3 className="flex items-center gap-1.5 font-display text-sm font-bold text-navy-900">
+              <FileText className="h-4 w-4 text-cobalt-700" />
+              Selected Evidence Records
             </h3>
-            <p className="mt-1.5 text-sm leading-relaxed text-slate-800">
-              {result.explanation}
-            </p>
-          </div>
-
-          <div>
-            <h3 className="mb-2 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-slate-500">
-              <FileText className="h-3.5 w-3.5 text-indigo-600" />
-              Minimum Sufficient Evidence IDs
-            </h3>
-            <div className="flex flex-wrap gap-2">
-              {result.evidence.map((docId) => (
-                <button
-                  key={docId}
-                  type="button"
-                  onClick={() => onSelectEvidenceDoc(docId)}
-                  className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 font-mono text-xs font-semibold transition ${style.chipBg}`}
-                  title={`Inspect ${docId} in Document Explorer`}
-                >
-                  <FileText className="h-3.5 w-3.5" />
-                  {docId}
-                </button>
-              ))}
-            </div>
-            <p className="mt-1.5 text-[11px] text-slate-500">
-              Click any evidence ID to jump to and expand its full text below.
-            </p>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-500">
-            <span>
-              Extraction mode:{" "}
-              <strong className="font-semibold uppercase text-slate-700">
-                {result.extraction_mode}
-              </strong>
-            </span>
             {result.effective_policy_ids?.length > 0 && (
-              <span>
-                Effective policy:{" "}
-                <strong className="font-mono font-semibold text-slate-700">
+              <span className="text-xs font-medium text-ink-secondary">
+                Active policy:{" "}
+                <strong className="font-mono font-bold text-navy-900">
                   {result.effective_policy_ids.join(", ")}
                 </strong>
               </span>
             )}
           </div>
+
+          <div className="grid gap-3 sm:grid-cols-2">
+            {result.evidence.map((docId) => {
+              const doc = docsById[docId] || {
+                id: docId,
+                classification: "unknown",
+                preview: "",
+              };
+              const fullText = rawDocumentsById[docId] || doc.preview || "";
+              const role = getDocumentRoleMeta(
+                doc,
+                result.effective_policy_ids,
+                fullText
+              );
+              return (
+                <button
+                  key={docId}
+                  type="button"
+                  onClick={() => onSelectEvidenceDoc(docId)}
+                  className={`group flex flex-col justify-between rounded-xl border border-l-4 border-ivory-300 ${role.accentClass} bg-[#FAF8F5] p-4 text-left transition hover:border-cobalt-600 hover:bg-white hover:shadow-soft`}
+                >
+                  <div>
+                    <div className="flex items-start justify-between gap-2">
+                      <span className="font-mono text-sm font-bold text-navy-900">
+                        {docId}
+                      </span>
+                      <ArrowUpRight className="h-4 w-4 shrink-0 text-ink-secondary transition group-hover:text-cobalt-700" />
+                    </div>
+                    <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                      <span
+                        className={`rounded-full border px-2.5 py-0.5 text-xs font-semibold ${role.badgeClass}`}
+                      >
+                        {role.label}
+                      </span>
+                      {doc.is_conflicting && (
+                        <span className="rounded-full border border-orange-300 bg-orange-100 px-2.5 py-0.5 text-xs font-semibold text-orange-950">
+                          Conflict
+                        </span>
+                      )}
+                      {doc.is_official === true && doc.source_role && (
+                        <span className="inline-flex items-center gap-1 text-xs font-medium text-ink-secondary">
+                          <ShieldCheck className="h-3.5 w-3.5 text-cobalt-700" />
+                          {doc.source_role}
+                        </span>
+                      )}
+                    </div>
+                    <p className="mt-2.5 line-clamp-3 text-sm leading-relaxed text-ink-secondary">
+                      {doc.preview || fullText}
+                    </p>
+                  </div>
+                  <span className="mt-3 text-xs font-semibold text-cobalt-700 group-hover:underline">
+                    Inspect full document
+                  </span>
+                </button>
+              );
+            })}
+          </div>
         </div>
 
-        {/* Strict Judge API JSON Output */}
-        <div className="flex flex-col rounded-xl border border-slate-200 bg-slate-950 p-4 text-slate-100 lg:col-span-2">
-          <div className="mb-2.5 flex items-center justify-between gap-2">
+        <div className="flex flex-col rounded-xl border border-ivory-300 bg-ivory-100 p-4 xl:col-span-5">
+          <div className="mb-3 flex items-center justify-between gap-2 border-b border-ivory-300 pb-3">
             <div>
-              <p className="text-[11px] font-semibold uppercase tracking-wide text-indigo-300">
-                Exact Judge API JSON
+              <p className="text-xs font-bold uppercase tracking-wide text-navy-900">
+                Judge API JSON
               </p>
-              <p className="font-mono text-[10px] text-slate-400">
+              <p className="font-mono text-xs font-medium text-ink-secondary">
                 POST /api/context-war
               </p>
             </div>
             <button
               type="button"
               onClick={handleCopy}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800 px-2.5 py-1.5 text-xs font-medium text-slate-100 transition hover:bg-slate-700"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-ivory-400 bg-white px-3 py-1.5 text-xs font-semibold text-navy-900 transition hover:border-cobalt-600 hover:bg-cobalt-50 hover:text-cobalt-800"
             >
               {copied ? (
                 <>
-                  <Check className="h-3.5 w-3.5 text-emerald-400" />
+                  <Check className="h-3.5 w-3.5 text-emerald-700" />
                   Copied
                 </>
               ) : (
                 <>
-                  <Copy className="h-3.5 w-3.5" />
+                  <Copy className="h-3.5 w-3.5 text-ink-secondary" />
                   Copy JSON
                 </>
               )}
             </button>
           </div>
-          <pre className="nice-scroll overflow-x-auto font-mono text-xs leading-relaxed text-emerald-300">
+          <pre className="nice-scroll-light flex-1 overflow-x-auto rounded-lg border border-ivory-300 bg-white p-4 font-mono text-[13.5px] font-medium leading-relaxed text-navy-900">
             {judgeJson}
           </pre>
         </div>

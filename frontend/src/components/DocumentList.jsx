@@ -6,39 +6,37 @@ import {
   FileText,
   ShieldAlert,
   ShieldCheck,
+  CheckCircle2,
 } from "lucide-react";
+import { getDocumentRoleMeta } from "../utils/docBadges.js";
 
 const FILTERS = [
   { key: "all", label: "All" },
   { key: "evidence", label: "Evidence" },
-  { key: "policy", label: "Policy" },
-  { key: "record", label: "Records" },
+  { key: "final_policy", label: "Final Policy" },
+  { key: "correction", label: "Corrections" },
+  { key: "draft", label: "Draft" },
   { key: "superseded", label: "Superseded" },
+  { key: "partial", label: "Partially Updated" },
   { key: "conflict", label: "Conflict" },
   { key: "unofficial", label: "Unofficial" },
   { key: "irrelevant", label: "Irrelevant" },
 ];
 
-const CLASSIFICATION_STYLES = {
-  policy: "bg-indigo-50 text-indigo-700 border-indigo-200",
-  policy_amendment: "bg-violet-50 text-violet-700 border-violet-200",
-  student_record: "bg-sky-50 text-sky-700 border-sky-200",
-  correction: "bg-teal-50 text-teal-700 border-teal-200",
-  unofficial_message: "bg-rose-50 text-rose-700 border-rose-200",
-  irrelevant: "bg-slate-100 text-slate-600 border-slate-200",
-  unknown: "bg-slate-100 text-slate-600 border-slate-200",
-};
-
-function matchesFilter(doc, filterKey) {
+function matchesFilter(doc, filterKey, roleKey) {
   switch (filterKey) {
     case "evidence":
       return doc.is_evidence;
-    case "policy":
-      return doc.classification === "policy" || doc.classification === "policy_amendment";
-    case "record":
-      return doc.classification === "student_record" || doc.classification === "correction";
+    case "final_policy":
+      return roleKey === "final_policy" || roleKey === "policy_amendment" || roleKey === "policy";
+    case "correction":
+      return doc.classification === "correction";
+    case "draft":
+      return roleKey === "draft";
     case "superseded":
       return doc.is_superseded;
+    case "partial":
+      return doc.is_partially_superseded;
     case "conflict":
       return doc.is_conflicting;
     case "unofficial":
@@ -52,6 +50,7 @@ function matchesFilter(doc, filterKey) {
 
 export default function DocumentList({
   documents,
+  effectivePolicyIds = [],
   rawDocumentsById,
   focusedDocId,
   onClearFocus,
@@ -83,196 +82,232 @@ export default function DocumentList({
     };
   }, [focusedDocId, onClearFocus]);
 
+  const enrichedDocs = useMemo(() => {
+    return documents.map((doc) => {
+      const fullText = rawDocumentsById[doc.id] || doc.preview || "";
+      const role = getDocumentRoleMeta(doc, effectivePolicyIds, fullText);
+      return { doc, fullText, role };
+    });
+  }, [documents, effectivePolicyIds, rawDocumentsById]);
+
   const filterCounts = useMemo(() => {
     const counts = {};
     for (const f of FILTERS) {
-      counts[f.key] = documents.filter((d) => matchesFilter(d, f.key)).length;
+      counts[f.key] = enrichedDocs.filter(({ doc, role }) =>
+        matchesFilter(doc, f.key, role.key)
+      ).length;
     }
     return counts;
-  }, [documents]);
+  }, [enrichedDocs]);
 
   const filteredDocs = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return documents.filter((doc) => {
-      if (!matchesFilter(doc, activeFilter)) return false;
+    return enrichedDocs.filter(({ doc, fullText, role }) => {
+      if (!matchesFilter(doc, activeFilter, role.key)) return false;
       if (!q) return true;
-      const fullText = rawDocumentsById[doc.id] || doc.preview || "";
       return (
         doc.id.toLowerCase().includes(q) ||
+        role.label.toLowerCase().includes(q) ||
         doc.classification.toLowerCase().includes(q) ||
         (doc.source_role || "").toLowerCase().includes(q) ||
         fullText.toLowerCase().includes(q)
       );
     });
-  }, [documents, activeFilter, search, rawDocumentsById]);
+  }, [enrichedDocs, activeFilter, search]);
 
   const toggleExpand = (id) => {
     setExpandedIds((prev) => ({ ...prev, [id]: !prev[id] }));
   };
 
   return (
-    <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-soft sm:p-6">
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h3 className="flex items-center gap-2 text-base font-semibold text-slate-900">
-            <FileText className="h-4 w-4 text-indigo-600" />
-            Document Explorer
-          </h3>
-          <p className="mt-0.5 text-xs text-slate-500">
-            Showing {filteredDocs.length} of {documents.length} analyzed documents.
-          </p>
+    <section className="overflow-hidden rounded-2xl border border-ivory-300 bg-white shadow-soft">
+      {/* Header */}
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-ivory-300 bg-ivory-200 px-5 py-4 sm:px-6">
+        <div className="flex items-center gap-2.5">
+          <FileText className="h-5 w-5 text-cobalt-700" />
+          <div>
+            <h3 className="font-display text-base font-bold text-navy-900">
+              Document Explorer
+            </h3>
+            <p className="text-xs font-medium text-ink-secondary">
+              Showing{" "}
+              <strong className="font-mono tabular-nums text-navy-900">
+                {filteredDocs.length}
+              </strong>{" "}
+              of{" "}
+              <strong className="font-mono tabular-nums text-navy-900">
+                {documents.length}
+              </strong>{" "}
+              analyzed documents
+            </p>
+          </div>
         </div>
 
-        {/* Search Input */}
         <div className="relative w-full sm:w-72">
-          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-muted" />
           <input
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search ID, role, or document text..."
-            className="w-full rounded-xl border border-slate-200 bg-slate-50 py-2 pl-9 pr-3 text-xs text-slate-900 outline-none transition focus:border-indigo-500 focus:bg-white focus:ring-2 focus:ring-indigo-100"
+            placeholder="Search ID, role, or text..."
+            className="w-full rounded-xl border border-ivory-400 bg-white py-2 pl-9 pr-3 text-sm text-navy-900 placeholder-ink-muted outline-none transition focus:border-cobalt-600 focus:ring-2 focus:ring-cobalt-100"
           />
         </div>
       </div>
 
-      {/* Filter Pills */}
-      <div className="mb-4 flex flex-wrap gap-2">
-        {FILTERS.map((filter) => {
-          const isActive = activeFilter === filter.key;
-          return (
-            <button
-              key={filter.key}
-              type="button"
-              onClick={() => setActiveFilter(filter.key)}
-              className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium transition ${
-                isActive
-                  ? "border-indigo-600 bg-indigo-600 text-white shadow-sm"
-                  : "border-slate-200 bg-slate-50 text-slate-700 hover:border-slate-300 hover:bg-slate-100"
-              }`}
-            >
-              {filter.label}
-              <span
-                className={`rounded-full px-1.5 py-0.5 text-[10px] font-semibold ${
-                  isActive
-                    ? "bg-white/20 text-white"
-                    : "bg-slate-200/80 text-slate-700"
-                }`}
-              >
-                {filterCounts[filter.key]}
-              </span>
-            </button>
-          );
-        })}
-      </div>
-
-      {/* Document Cards */}
-      {filteredDocs.length === 0 ? (
-        <div className="rounded-xl border border-dashed border-slate-200 bg-slate-50 px-4 py-8 text-center text-xs text-slate-500">
-          No documents match the current search or filter.
-        </div>
-      ) : (
-        <div className="space-y-2.5">
-          {filteredDocs.map((doc) => {
-            const isExpanded = Boolean(expandedIds[doc.id]);
-            const isFocused = focusedDocId === doc.id;
-            const fullText = rawDocumentsById[doc.id] || doc.preview;
-            const classStyle =
-              CLASSIFICATION_STYLES[doc.classification] ||
-              CLASSIFICATION_STYLES.unknown;
-
+      <div className="p-5 sm:px-6">
+        {/* Filter Pills */}
+        <div className="mb-4 flex flex-wrap gap-2">
+          {FILTERS.map((filter) => {
+            const count = filterCounts[filter.key];
+            const isActive = activeFilter === filter.key;
+            if (filter.key !== "all" && count === 0 && !isActive) return null;
             return (
-              <article
-                key={doc.id}
-                id={`doc-card-${doc.id}`}
-                className={`rounded-xl border transition ${
-                  isFocused
-                    ? "border-indigo-500 bg-indigo-50/40 ring-2 ring-indigo-200"
-                    : doc.is_evidence
-                      ? "border-emerald-200 bg-emerald-50/20"
-                      : "border-slate-200 bg-white hover:border-slate-300"
+              <button
+                key={filter.key}
+                type="button"
+                onClick={() => setActiveFilter(filter.key)}
+                className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold transition ${
+                  isActive
+                    ? "border-navy-900 bg-navy-900 text-white"
+                    : "border-ivory-400 bg-white text-navy-900 hover:bg-ivory-200"
                 }`}
               >
-                <button
-                  type="button"
-                  onClick={() => toggleExpand(doc.id)}
-                  className="flex w-full items-start justify-between gap-3 p-3.5 text-left"
+                {filter.label}
+                <span
+                  className={`rounded-full px-1.5 py-0.5 font-mono text-xs font-bold tabular-nums ${
+                    isActive
+                      ? "bg-white text-navy-900"
+                      : "bg-ivory-200 text-navy-900"
+                  }`}
                 >
-                  <div className="min-w-0 flex-1">
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <span className="font-mono text-xs font-bold text-slate-900">
-                        {doc.id}
-                      </span>
-                      <span
-                        className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide ${classStyle}`}
-                      >
-                        {doc.classification.replace(/_/g, " ")}
-                      </span>
-                      {doc.is_evidence && (
-                        <span className="rounded-full bg-emerald-600 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-white">
-                          Evidence
-                        </span>
-                      )}
-                      {doc.is_superseded && (
-                        <span className="rounded-full border border-slate-300 bg-slate-200 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-slate-700">
-                          Superseded
-                        </span>
-                      )}
-                      {doc.is_partially_superseded && (
-                        <span
-                          className="rounded-full border border-amber-300 bg-amber-50 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-amber-800"
-                          title="One or more rules/fields were updated by a newer document, while other rules from this document remain active."
-                        >
-                          Partially Updated
-                        </span>
-                      )}
-                      {doc.is_conflicting && (
-                        <span className="rounded-full border border-orange-300 bg-orange-100 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-orange-800">
-                          Conflict
-                        </span>
-                      )}
-                      {doc.is_unofficial && (
-                        <span className="inline-flex items-center gap-1 rounded-full border border-rose-200 bg-rose-50 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-rose-700">
-                          <ShieldAlert className="h-3 w-3" />
-                          Unofficial
-                        </span>
-                      )}
-                      {doc.is_official === true && !doc.is_unofficial && (
-                        <span className="inline-flex items-center gap-1 rounded-full border border-sky-200 bg-sky-50 px-2 py-0.5 text-[10px] font-semibold text-sky-700">
-                          <ShieldCheck className="h-3 w-3" />
-                          {doc.source_role || "Official"}
-                        </span>
-                      )}
-                    </div>
-
-                    {!isExpanded && (
-                      <p className="mt-1.5 line-clamp-2 text-xs leading-relaxed text-slate-600">
-                        {doc.preview}
-                      </p>
-                    )}
-                  </div>
-
-                  <span className="mt-0.5 shrink-0 text-slate-400">
-                    {isExpanded ? (
-                      <ChevronUp className="h-4 w-4" />
-                    ) : (
-                      <ChevronDown className="h-4 w-4" />
-                    )}
-                  </span>
-                </button>
-
-                {isExpanded && (
-                  <div className="border-t border-slate-200/80 bg-slate-50/70 px-3.5 py-3">
-                    <pre className="whitespace-pre-wrap break-words font-sans text-xs leading-relaxed text-slate-800">
-                      {fullText}
-                    </pre>
-                  </div>
-                )}
-              </article>
+                  {count}
+                </span>
+              </button>
             );
           })}
         </div>
-      )}
+
+        {/* Document Cards */}
+        {filteredDocs.length === 0 ? (
+          <div className="rounded-xl border border-dashed border-ivory-400 bg-ivory-50 px-4 py-10 text-center text-sm font-medium text-ink-secondary">
+            No documents match your current search or filter.
+          </div>
+        ) : (
+          <div className="space-y-3">
+            {filteredDocs.map(({ doc, fullText, role }) => {
+              const isExpanded = Boolean(expandedIds[doc.id]);
+              const isFocused = focusedDocId === doc.id;
+
+              return (
+                <article
+                  key={doc.id}
+                  id={`doc-card-${doc.id}`}
+                  className={`overflow-hidden rounded-xl border border-l-4 ${role.accentClass} transition ${
+                    isFocused
+                      ? "border-cobalt-600 bg-cobalt-50 ring-2 ring-cobalt-200"
+                      : doc.is_evidence
+                        ? "border-emerald-400 bg-emerald-50"
+                        : doc.is_superseded
+                          ? "border-ivory-400 bg-ivory-200"
+                          : "border-ivory-300 bg-white hover:border-ivory-400"
+                  }`}
+                >
+                  <button
+                    type="button"
+                    onClick={() => toggleExpand(doc.id)}
+                    className="flex w-full items-start justify-between gap-3 p-4 text-left"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span
+                          className={`font-mono text-sm font-bold ${
+                            doc.is_superseded
+                              ? "text-ink-secondary line-through"
+                              : "text-navy-900"
+                          }`}
+                        >
+                          {doc.id}
+                        </span>
+
+                        <span
+                          className={`rounded-full border px-2.5 py-0.5 text-xs font-semibold ${role.badgeClass}`}
+                        >
+                          {role.label}
+                        </span>
+
+                        {doc.is_evidence && (
+                          <span className="inline-flex items-center gap-1 rounded-full bg-emerald-700 px-2.5 py-0.5 text-xs font-bold text-white">
+                            <CheckCircle2 className="h-3.5 w-3.5" />
+                            Evidence
+                          </span>
+                        )}
+
+                        {doc.is_superseded && (
+                          <span className="rounded-full border border-ivory-400 bg-white px-2.5 py-0.5 text-xs font-bold text-navy-900">
+                            Superseded
+                          </span>
+                        )}
+
+                        {doc.is_partially_superseded && (
+                          <span
+                            className="rounded-full border border-amber-400 bg-amber-100 px-2.5 py-0.5 text-xs font-bold text-amber-950"
+                            title="Some rules from this document were amended, while other rules remain active."
+                          >
+                            Partially Updated
+                          </span>
+                        )}
+
+                        {doc.is_conflicting && (
+                          <span className="rounded-full border border-orange-400 bg-orange-100 px-2.5 py-0.5 text-xs font-bold text-orange-950">
+                            Conflict
+                          </span>
+                        )}
+
+                        {doc.is_unofficial && (
+                          <span className="inline-flex items-center gap-1 rounded-full border border-rose-300 bg-rose-100 px-2.5 py-0.5 text-xs font-bold text-rose-900">
+                            <ShieldAlert className="h-3.5 w-3.5" />
+                            Ignored
+                          </span>
+                        )}
+
+                        {doc.is_official === true && !doc.is_unofficial && (
+                          <span className="inline-flex items-center gap-1 rounded-full border border-ivory-300 bg-white px-2.5 py-0.5 text-xs font-semibold text-navy-900">
+                            <ShieldCheck className="h-3.5 w-3.5 text-cobalt-700" />
+                            {doc.source_role || "Official"}
+                          </span>
+                        )}
+                      </div>
+
+                      {!isExpanded && (
+                        <p className="mt-2 line-clamp-2 text-sm leading-relaxed text-ink-secondary">
+                          {doc.preview}
+                        </p>
+                      )}
+                    </div>
+
+                    <span className="mt-0.5 shrink-0 text-ink-secondary">
+                      {isExpanded ? (
+                        <ChevronUp className="h-5 w-5" />
+                      ) : (
+                        <ChevronDown className="h-5 w-5" />
+                      )}
+                    </span>
+                  </button>
+
+                  {isExpanded && (
+                    <div className="border-t border-ivory-300 bg-white px-4 py-3.5">
+                      <pre className="whitespace-pre-wrap break-words font-sans text-[15px] leading-relaxed text-navy-900">
+                        {fullText}
+                      </pre>
+                    </div>
+                  )}
+                </article>
+              );
+            })}
+          </div>
+        )}
+      </div>
     </section>
   );
 }
