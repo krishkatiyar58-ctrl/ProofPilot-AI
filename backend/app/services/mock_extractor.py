@@ -73,12 +73,23 @@ UNOFFICIAL_MARKERS = [
     "my friend",
     "peer chat",
     "peer message",
+    "peer note",
     "student forum",
+    "senior student",
+    "senior message",
+    "senior said",
+    "final-year senior",
+    "message from final-year",
+    "batchmate",
+    "classmate",
+    "roommate",
     "unofficial",
     "gossip",
     "reddit",
     "telegram",
+    "discord",
     "i think",
+    "pretty sure",
     "maybe ",
     "someone said",
     "forwarded message",
@@ -326,8 +337,8 @@ def _detect_authority(text: str, valid_doc_ids: set[str], current_id: str) -> Au
 
     if is_unofficial:
         is_official: bool | None = False
-        if not source_role:
-            source_role = "Unofficial Source"
+        source_role = "Unofficial Source"
+        authority_quote = None
     elif source_role or has_official_marker:
         is_official = True
     else:
