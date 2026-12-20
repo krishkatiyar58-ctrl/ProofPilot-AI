@@ -1,0 +1,28 @@
+# Render Blueprint for ProofPilot AI FastAPI Backend
+# Secrets (GEMINI_API_KEY, ALLOWED_ORIGINS) are entered in the Render Dashboard
+# and are never stored in Git.
+
+services:
+  - type: web
+    name: proofpilot-ai-backend
+    runtime: python
+    rootDir: backend
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.8
+      - key: ENVIRONMENT
+        value: production
+      - key: EXTRACTION_MODE
+        value: auto
+      - key: GEMINI_MODEL
+        value: gemini-2.5-flash
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: ALLOWED_ORIGINS
+        sync: false
+      - key: REQUEST_TIMEOUT_SECONDS
+        value: 30
